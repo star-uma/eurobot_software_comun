@@ -1,0 +1,32 @@
+keyboard_teleop_node:
+  ros__parameters:
+
+    # Configuración de seguridad (Shift)
+    require_enable_button: true
+    key_enable: 'shift'
+
+    # Movimiento del robot
+    key_forward: 'w'
+    key_backward: 's'
+    key_left: 'a'
+    key_right: 'd'
+
+    scale_linear_x: 0.5       # Velocidad máxima en m/s
+    scale_angular_yaw: 1.0    # Velocidad máxima en rad/s
+
+    # Control del actuador (elevator_joint)
+    key_actuator_up: 'r'
+    key_actuator_down: 'f'
+    actuator_velocity: 0.1    # m/s
+    actuator_min: 0.0         # Límite inferior (m)
+    actuator_max: 0.38        # Límite superior (m)
+    actuator_rate: 20.0       # Hz
+
+    # Control del motor giratorio (motor_head_joint)
+    key_rot_left: 'q'
+    key_rot_right: 'e'
+    rot_velocity: 1.0         # rad/s
+    rot_rate: 20.0            # Hz
+
+    # Control de la ventosa
+    key_suction: 'v'
