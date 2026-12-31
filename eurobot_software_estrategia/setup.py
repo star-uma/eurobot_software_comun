@@ -22,6 +22,7 @@ setup(
     entry_points={
         'console_scripts': [
             'estrategia_node = eurobot_software_estrategia.estrategia_node:main',
+            'localizacion_balizas = eurobot_software_estrategia.localizacion_balizas:main',
         ],
     },
 )

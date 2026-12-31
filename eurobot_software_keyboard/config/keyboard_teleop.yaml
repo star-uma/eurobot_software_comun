@@ -2,7 +2,7 @@ keyboard_teleop_node:
   ros__parameters:
 
     # Configuración de seguridad (Shift)
-    require_enable_button: false
+    require_enable_button: true
     key_enable: 'shift'
 
     # Movimiento del robot
