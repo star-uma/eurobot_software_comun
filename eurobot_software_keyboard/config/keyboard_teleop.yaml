@@ -2,7 +2,7 @@ keyboard_teleop_node:
   ros__parameters:
 
     # Configuración de seguridad (Shift)
-    require_enable_button: true
+    require_enable_button: false
     key_enable: 'shift'
 
     # Movimiento del robot
@@ -22,11 +22,26 @@ keyboard_teleop_node:
     actuator_max: 0.38        # Límite superior (m)
     actuator_rate: 20.0       # Hz
 
+    # Posiciones predefinidas del actuador (m)
+    key_pos_1: '1'
+    height_pos_1: 0.00        # Recoger pieza en el suelo
+    key_pos_2: '2'
+    height_pos_2: 0.06        # Altura de transporte
+    key_pos_3: '3'
+    height_pos_3: 0.15        # Altura intermedia
+    key_pos_4: '4'
+    height_pos_4: 0.25        # Altura máxima
+
     # Control del motor giratorio (motor_head_joint)
     key_rot_left: 'q'
     key_rot_right: 'e'
     rot_velocity: 1.0         # rad/s
     rot_rate: 20.0            # Hz
+
+    # Posiciones predefinidas del servo (rad)
+    key_servo_toggle: 'g'
+    servo_angle_horizontal: 0.0     # 0 rad (0°) -> Horizontal para coger piezas
+    servo_angle_vertical: 1.5708    # pi/2 rad (90°) -> Vertical para dejar piezas
 
     # Control de la ventosa
     key_suction: 'v'

@@ -8,7 +8,7 @@
     <xacro:property name="params_path" value="$(find eurobot_software_description)/config/parametros_robot.yaml" />
     <xacro:property name="params" value="${xacro.load_yaml(params_path)}" />
 
-    <!-- Extraer la sección de la cámara -->
+    <!-- Extraer la sección del lidar -->
     <xacro:property name="lidar" value="${params['lidar']}" />
 
     <!-- Variables del lidar -->
@@ -30,6 +30,9 @@
     <xacro:property name="range_resolution" value="${lidar['range_resolution']}"/>
 
     <xacro:property name="update_rate" value="${lidar['update_rate']}"/>
+
+    <xacro:property name="noise_mean" value="${lidar['noise_mean']}"/>
+    <xacro:property name="noise_stddev" value="${lidar['noise_stddev']}"/>
 
     <joint name="laser_joint" type="fixed">
         <parent link="chassis"/>
@@ -70,6 +73,11 @@
                     <max>${range_max}</max>
                     <resolution>${range_resolution}</resolution>
                 </range>
+                <noise>
+                    <type>gaussian</type>
+                    <mean>${noise_mean}</mean>
+                    <stddev>${noise_stddev}</stddev>
+                </noise>
             </lidar>
         </sensor>
     </gazebo>

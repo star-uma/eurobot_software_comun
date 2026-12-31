@@ -1,7 +1,7 @@
 base:
-  wheel_radius: 0.0325
+  wheel_radius: 0.045 #Rueda blanca de bici de 90mm de diametro
   wheel_separation: 0.4
-  wheel_length: 0.04
+  wheel_length: 0.01
   wheel_vel_max: 10
   chassis_length: 0.3
   chassis_width: 0.3
@@ -11,23 +11,56 @@ lidar:
   # Posición del LIDAR respecto a base_link
   offset_x: 0.1
   offset_y: 0.0
-  offset_z: 0.25
+  offset_z: 0.405
 
   lidar_mass: 0.2
 
   lidar_radius: 0.03
   lidar_height: 0.04
 
-  scan_samples: 360
+  scan_samples: 500
   scan_resolution: 1.0
   scan_angle: 3.14159
   
-  range_min: 0.12
+  range_min: 0.05
   range_max: 6.0
-  range_resolution: 0.01
+  range_resolution: 0.015
 
   update_rate: 10.0
 
+  noise_mean: 0.0
+  noise_stddev: 0.01
+
+imu:
+  # Posición de la IMU respecto a base_link
+  offset_x: 0.0
+  offset_y: 0.0
+  offset_z: 0.05
+
+  imu_mass: 0.005      # kg (5 gramos)
+  imu_x: 0.0254        # m (25.4 mm)
+  imu_y: 0.0254        # m (25.4 mm)
+  imu_z: 0.005         # m (5 mm)
+
+  # Frecuencia de muestreo
+  update_rate: 100.0   # Hz
+
+  # GIROSCOPIO
+  gyro_noise_stddev: 0.0026   # rad/s (temblor aleatorio en cada lectura a 100Hz)
+  # Desfase fijo inicial sin tarar:
+  # 0.0  -> Sensor ya tarado al inicio (valor cómodo mientras montas la simulación)
+  # 0.05 -> Simula sensor sin tarar (~2.9 dps; datasheet máximo: ±5 dps = ±0.087 rad/s)
+  gyro_bias_mean: 0.0         # rad/s (desfase fijo inicial antes de tarar)
+  gyro_bias_stddev: 0.0001    # rad/s (deriva lenta por temperatura)
+
+  # ACELERÓMETRO
+  accel_noise_stddev: 0.023   # m/s² (temblor aleatorio en cada lectura a 100Hz)
+  # Desfase fijo inicial sin tarar:
+  #   0.0  -> Sensor ya tarado al inicio
+  #   0.30 -> Simula sensor sin tarar (~30 mg; datasheet máximo placa: ±50 mg = ±0.49 m/s²)
+  accel_bias_mean: 0.0        # m/s² (desfase fijo inicial antes de tarar)
+  accel_bias_stddev: 0.001    # m/s² (deriva lenta por temperatura)
+  
 camera:
   # Posición de la cámara respecto a base_link
   offset_x: 0.305
@@ -56,11 +89,11 @@ actuator:
        
   elevator_vel_max: 0.5 
 
-  tower_height: 0.45         
+  tower_height: 0.305          
   tower_width: 0.03 
 
   elevator_mass: 0.5
-  elevator_max_z: 0.38       
+  elevator_max_z: 0.25       
   elevator_min_z: 0.0 
 
   # Motor de giro
