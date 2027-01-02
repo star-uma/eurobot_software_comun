@@ -12,6 +12,8 @@
   <depend>nav_msgs</depend>
   <depend>trajectory_msgs</depend>
   <depend>builtin_interfaces</depend>
+  <depend>visualization_msgs</depend>
+  <depend>robot_localization</depend>
   <export>
     <build_type>ament_python</build_type>
   </export>

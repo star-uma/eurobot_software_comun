@@ -2,6 +2,7 @@ import math
 import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import PoseWithCovarianceStamped
+from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan
 from visualization_msgs.msg import Marker, MarkerArray
 
@@ -10,23 +11,55 @@ class LocalizacionBalizasNode(Node):
     def __init__(self):
         super().__init__('localizacion_balizas_node')
 
-        # Parámetros físicos de las balizas (Regla G.3.a: diámetro 100 mm -> radio 0.05 m)
-        self.beacon_radius = 0.05
-        self.max_cluster_gap = 0.15
-        self.max_beacon_width = 0.16
-        self.min_points = 2
+        # Declarar parámetros configurables (se cargan desde config/localizacion.yaml)
+        self.declare_parameter('baliza_1', [-0.09, 0.05])
+        self.declare_parameter('baliza_2', [-0.09, 1.95])
+        self.declare_parameter('baliza_3', [3.09, 1.00])
 
-        # Posición del LiDAR respecto a base_link (de parametros_robot.yaml)
-        self.lidar_offset_x = 0.10
-        self.lidar_offset_y = 0.00
+        self.declare_parameter('beacon_radius', 0.05)
+        self.declare_parameter('max_cluster_gap', 0.15)
+        self.declare_parameter('max_beacon_width', 0.16)
+        self.declare_parameter('min_points', 2)
+        self.declare_parameter('match_max_dist', 0.40)
 
-        # Coordenadas fijas de las 3 balizas en el marco 'map' (m)
+        self.declare_parameter('lidar_offset_x', 0.10)
+        self.declare_parameter('lidar_offset_y', 0.00)
+
+        self.declare_parameter('cov_xy_3_beacons', 0.0004)
+        self.declare_parameter('cov_yaw_3_beacons', 0.0064)
+        self.declare_parameter('cov_xy_2_beacons', 0.0009)
+
+        # Leer parámetros
+        b1 = self.get_parameter('baliza_1').value
+        b2 = self.get_parameter('baliza_2').value
+        b3 = self.get_parameter('baliza_3').value
         self.map_beacons = [
-            (-0.09, 0.05),  # baliza_1 (esquina inferior izquierda)
-            (-0.09, 1.95),  # baliza_2 (esquina superior izquierda)
-            (3.09, 1.00),   # baliza_3 (centro lado derecho)
+            (float(b1[0]), float(b1[1])),
+            (float(b2[0]), float(b2[1])),
+            (float(b3[0]), float(b3[1])),
         ]
 
+        self.beacon_radius = float(self.get_parameter('beacon_radius').value)
+        self.max_cluster_gap = float(self.get_parameter('max_cluster_gap').value)
+        self.max_beacon_width = float(self.get_parameter('max_beacon_width').value)
+        self.min_points = int(self.get_parameter('min_points').value)
+        self.match_max_dist = float(self.get_parameter('match_max_dist').value)
+
+        self.lidar_offset_x = float(self.get_parameter('lidar_offset_x').value)
+        self.lidar_offset_y = float(self.get_parameter('lidar_offset_y').value)
+
+        self.cov_xy_3 = float(self.get_parameter('cov_xy_3_beacons').value)
+        self.cov_yaw_3 = float(self.get_parameter('cov_yaw_3_beacons').value)
+        self.cov_xy_2 = float(self.get_parameter('cov_xy_2_beacons').value)
+
+        # Pose estimada actual por el EKF
+        self.est_x = 0.10
+        self.est_y = 1.00
+        self.est_yaw = 0.00
+
+        self.odom_sub = self.create_subscription(
+            Odometry, '/odometry/filtered', self._on_odom, 10
+        )
         self.scan_sub = self.create_subscription(
             LaserScan, '/scan', self._on_scan, 10
         )
@@ -38,7 +71,19 @@ class LocalizacionBalizasNode(Node):
         )
 
         self._last_log_sec = 0
-        self.get_logger().info('Nodo de triangulación por balizas iniciado')
+        self.get_logger().info(
+            f'Localización por balizas iniciada | Balizas propias: {self.map_beacons}'
+        )
+
+    def _on_odom(self, msg: Odometry):
+        """Actualiza la estimación continua de pose que mantiene el filtro EKF."""
+        self.est_x = msg.pose.pose.position.x
+        self.est_y = msg.pose.pose.position.y
+
+        q = msg.pose.pose.orientation
+        siny_cosp = 2.0 * (q.w * q.z + q.x * q.y)
+        cosy_cosp = 1.0 - 2.0 * (q.y * q.y + q.z * q.z)
+        self.est_yaw = math.atan2(siny_cosp, cosy_cosp)
 
     def _on_scan(self, msg: LaserScan):
         # 1. Convertir rayos válidos a puntos cartesianos (x, y) en el marco del LiDAR
@@ -76,8 +121,8 @@ class LocalizacionBalizasNode(Node):
                 clusters[0] = clusters[-1] + clusters[0]
                 clusters.pop()
 
-        # 3. Filtrar clusters por anchura y calcular centros en el marco del LiDAR
-        centros_lidar = []
+        # 3. Filtrar clusters por anchura y obtener candidatos en el marco del LiDAR
+        candidatos_lidar = []
         for cluster in clusters:
             if len(cluster) < self.min_points:
                 continue
@@ -94,65 +139,75 @@ class LocalizacionBalizasNode(Node):
 
                 bx = center_r * math.cos(dir_angle)
                 by = center_r * math.sin(dir_angle)
-                centros_lidar.append((bx, by))
+                candidatos_lidar.append((bx, by))
 
-        self._publish_markers(centros_lidar, msg.header)
+        # 4. Emparejar candidatos con NUESTRAS 3 balizas usando la pose del EKF
+        cos_y = math.cos(self.est_yaw)
+        sin_y = math.sin(self.est_yaw)
 
-        # 4. Si vemos las 3 balizas, triangular la pose (X, Y, yaw) de base_link en 'map'
-        if len(centros_lidar) == 3:
-            # Pasar centros de laser_frame a base_link
-            centros_base = [
-                (bx + self.lidar_offset_x, by + self.lidar_offset_y)
-                for bx, by in centros_lidar
-            ]
-            pose = self._triangulate_pose(centros_base)
-            if pose is not None:
-                x_map, y_map, yaw_map = pose
-                self._publish_pose(x_map, y_map, yaw_map, msg.header.stamp)
+        emparejados = {}
+        indices_nuestros = set()
+
+        for cand_idx, (lx, ly) in enumerate(candidatos_lidar):
+            bx = lx + self.lidar_offset_x
+            by = ly + self.lidar_offset_y
+
+            mx_est = self.est_x + (bx * cos_y - by * sin_y)
+            my_est = self.est_y + (bx * sin_y + by * cos_y)
+
+            mejor_idx = None
+            mejor_dist = self.match_max_dist
+            for idx, (mx_ref, my_ref) in enumerate(self.map_beacons):
+                d = math.hypot(mx_est - mx_ref, my_est - my_ref)
+                if d < mejor_dist:
+                    mejor_dist = d
+                    mejor_idx = idx
+
+            if mejor_idx is not None and mejor_idx not in emparejados:
+                emparejados[mejor_idx] = (bx, by)
+                indices_nuestros.add(cand_idx)
+
+        self._publish_markers(candidatos_lidar, indices_nuestros, msg.header)
+
+        # 5. Calcular pose: triangulación completa (3 balizas) o respaldo (2 balizas + IMU)
+        n_visibles = len(emparejados)
+        pose_result = None
+
+        if n_visibles == 3:
+            pose_result = self._solve_3_beacons(emparejados)
+            cov_xy = self.cov_xy_3
+            cov_yaw = self.cov_yaw_3
+        elif n_visibles == 2:
+            pose_result = self._solve_2_beacons(emparejados)
+            cov_xy = self.cov_xy_2
+            cov_yaw = 1.0
+
+        if pose_result is not None:
+            x_map, y_map, yaw_map = pose_result
+            if -0.2 <= x_map <= 3.2 and -0.2 <= y_map <= 2.2:
+                self._publish_pose(x_map, y_map, yaw_map, cov_xy, cov_yaw, msg.header.stamp)
 
                 now_sec = msg.header.stamp.sec
                 if now_sec != self._last_log_sec:
                     self._last_log_sec = now_sec
                     self.get_logger().info(
-                        f'Pose calculada -> X: {x_map:.3f} m | Y: {y_map:.3f} m | '
+                        f'[{n_visibles}/3 balizas] X: {x_map:.3f} m | Y: {y_map:.3f} m | '
                         f'Yaw: {math.degrees(yaw_map):.1f}°'
                     )
 
-    def _triangulate_pose(self, pts):
-        """Empareja los 3 centros detectados con las balizas del mapa y calcula (X, Y, yaw)."""
-        p0, p1, p2 = pts
-        d01 = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-        d02 = math.hypot(p2[0] - p0[0], p2[1] - p0[1])
-        d12 = math.hypot(p1[0] - p2[0], p1[1] - p2[1])
+    def _solve_3_beacons(self, emparejados):
+        """Ajuste rígido 2D (Kabsch) usando nuestras 3 balizas emparejadas."""
+        rob_pts = [emparejados[0], emparejados[1], emparejados[2]]
+        map_pts = self.map_beacons
 
-        # El lado corto (~1.90 m) une baliza_1 y baliza_2; el punto opuesto es baliza_3
-        pairs = [
-            (d01, p0, p1, p2, d02, d12),
-            (d02, p0, p2, p1, d01, d12),
-            (d12, p1, p2, p0, d01, d02),
-        ]
-        short_d, a, b, c, long1, long2 = min(pairs, key=lambda item: item[0])
-
-        # Verificar que las distancias encajan con el triángulo real (1.90 m y 3.32 m)
-        if not (1.70 <= short_d <= 2.10 and 3.10 <= long1 <= 3.55 and 3.10 <= long2 <= 3.55):
-            return None
-
-        # Distinguir baliza_1 (abajo) de baliza_2 (arriba) por orientación 2D del triángulo
-        cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-        if cross < 0:
-            rob_pts = [a, b, c]  # a = baliza_1, b = baliza_2, c = baliza_3
-        else:
-            rob_pts = [b, a, c]  # b = baliza_1, a = baliza_2, c = baliza_3
-
-        # Ajuste rígido 2D (Kabsch / Procrustes) entre rob_pts y self.map_beacons
         rx_mean = sum(p[0] for p in rob_pts) / 3.0
         ry_mean = sum(p[1] for p in rob_pts) / 3.0
-        mx_mean = sum(p[0] for p in self.map_beacons) / 3.0
-        my_mean = sum(p[1] for p in self.map_beacons) / 3.0
+        mx_mean = sum(p[0] for p in map_pts) / 3.0
+        my_mean = sum(p[1] for p in map_pts) / 3.0
 
         num_sin = 0.0
         den_cos = 0.0
-        for (rx, ry), (mx, my) in zip(rob_pts, self.map_beacons):
+        for (rx, ry), (mx, my) in zip(rob_pts, map_pts):
             drx, dry = rx - rx_mean, ry - ry_mean
             dmx, dmy = mx - mx_mean, my - my_mean
             num_sin += drx * dmy - dry * dmx
@@ -161,10 +216,22 @@ class LocalizacionBalizasNode(Node):
         yaw = math.atan2(num_sin, den_cos)
         x_map = mx_mean - (rx_mean * math.cos(yaw) - ry_mean * math.sin(yaw))
         y_map = my_mean - (rx_mean * math.sin(yaw) + ry_mean * math.cos(yaw))
-
         return x_map, y_map, yaw
 
-    def _publish_pose(self, x, y, yaw, stamp):
+    def _solve_2_beacons(self, emparejados):
+        """Calcula (X, Y) con 2 balizas visibles apoyándose en el ángulo yaw de la IMU/EKF."""
+        cos_y = math.cos(self.est_yaw)
+        sin_y = math.sin(self.est_yaw)
+
+        xs, ys = [], []
+        for idx, (bx, by) in emparejados.items():
+            mx_ref, my_ref = self.map_beacons[idx]
+            xs.append(mx_ref - (bx * cos_y - by * sin_y))
+            ys.append(my_ref - (bx * sin_y + by * cos_y))
+
+        return sum(xs) / 2.0, sum(ys) / 2.0, self.est_yaw
+
+    def _publish_pose(self, x, y, yaw, cov_xy, cov_yaw, stamp):
         msg = PoseWithCovarianceStamped()
         msg.header.stamp = stamp
         msg.header.frame_id = 'map'
@@ -173,26 +240,24 @@ class LocalizacionBalizasNode(Node):
         msg.pose.pose.position.y = y
         msg.pose.pose.position.z = 0.0
 
-        # Conversión de ángulo Yaw (2D) a cuaternión Z, W
         msg.pose.pose.orientation.z = math.sin(yaw / 2.0)
         msg.pose.pose.orientation.w = math.cos(yaw / 2.0)
 
-        # Covarianza estimada (incertidumbre de ~2 cm en X/Y y ~2° en Yaw)
         cov = [0.0] * 36
-        cov[0] = 0.0004   # varianza X (0.02^2)
-        cov[7] = 0.0004   # varianza Y (0.02^2)
-        cov[35] = 0.0012  # varianza Yaw (~2 grados)
+        cov[0] = cov_xy
+        cov[7] = cov_xy
+        cov[35] = cov_yaw
         msg.pose.covariance = cov
 
         self.pose_pub.publish(msg)
 
-    def _publish_markers(self, centros, header):
+    def _publish_markers(self, candidatos, indices_nuestros, header):
         marker_array = MarkerArray()
         delete_all = Marker()
         delete_all.action = Marker.DELETEALL
         marker_array.markers.append(delete_all)
 
-        for idx, (bx, by) in enumerate(centros):
+        for idx, (bx, by) in enumerate(candidatos):
             m = Marker()
             m.header = header
             m.ns = 'balizas'
@@ -206,10 +271,20 @@ class LocalizacionBalizasNode(Node):
             m.scale.x = 0.12
             m.scale.y = 0.12
             m.scale.z = 0.12
-            m.color.r = 0.0
-            m.color.g = 1.0
-            m.color.b = 0.2
-            m.color.a = 0.9
+
+            if idx in indices_nuestros:
+                # Amarillo brillante: balizas de nuestro equipo
+                m.color.r = 1.0
+                m.color.g = 0.9
+                m.color.b = 0.0
+                m.color.a = 0.95
+            else:
+                # Azul: balizas del equipo rival (descartadas)
+                m.color.r = 0.1
+                m.color.g = 0.4
+                m.color.b = 1.0
+                m.color.a = 0.70
+
             marker_array.markers.append(m)
 
         self.markers_pub.publish(marker_array)

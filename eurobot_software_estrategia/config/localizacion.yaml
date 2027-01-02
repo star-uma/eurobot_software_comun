@@ -1,0 +1,23 @@
+localizacion_balizas_node:
+  ros__parameters:
+    # Coordenadas [X, Y] en metros de NUESTRAS 3 balizas en 'map'
+    # (Mídelas en la pista real y ajústalas aquí sin tocar el código)
+    baliza_1: [-0.09, 0.05]   # Esquina inferior izquierda
+    baliza_2: [-0.09, 1.95]   # Esquina superior izquierda
+    baliza_3: [3.09, 1.00]    # Centro lado derecho
+
+    # Medidas físicas de las balizas y tolerancias de detección (m)
+    beacon_radius: 0.05       # Radio del cilindro (50 mm -> diámetro 100 mm)
+    max_cluster_gap: 0.15     # Separación máxima entre rayos de una misma baliza
+    max_beacon_width: 0.16    # Anchura máxima para aceptar un grupo como baliza
+    min_points: 2             # Mínimo de impactos láser (2 para ver la de 3 m)
+    match_max_dist: 0.40      # Radio máximo para asociar detección con baliza nuestra
+
+    # Posición del LiDAR respecto a base_link (de parametros_robot.yaml)
+    lidar_offset_x: 0.10
+    lidar_offset_y: 0.00
+
+    # Incertidumbre (covarianza) enviada al filtro EKF
+    cov_xy_3_beacons: 0.0004  # Varianza X/Y con 3 balizas (~2 cm)
+    cov_yaw_3_beacons: 0.0064 # Varianza Yaw con 3 balizas (~4.6°, prioriza IMU)
+    cov_xy_2_beacons: 0.0009  # Varianza X/Y en respaldo con 2 balizas (~3 cm)
