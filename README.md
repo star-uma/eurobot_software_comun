@@ -20,4 +20,6 @@ Nav2 y mapas  para movimiento autónomo
 ## Importante!!
 Para la localización del robot hay que instalar el paquete localization de ROS:
 Instalar poniendo esto en una terminal:
+```bash
 sudo apt update && sudo apt install -y ros-humble-robot-localization
+```
