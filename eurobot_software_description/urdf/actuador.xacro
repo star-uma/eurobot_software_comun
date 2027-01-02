@@ -15,27 +15,35 @@
     <xacro:property name="act_offset_x" value="${act['offset_x']}" />
     <xacro:property name="act_offset_y" value="${act['offset_y']}" />
     <xacro:property name="act_offset_z" value="${act['offset_z']}" />
+    <xacro:property name="clearance" value="${act['chassis_clearance']}" />
 
     <xacro:property name="tower_h" value="${act['tower_height']}" />
     <xacro:property name="tower_w" value="${act['tower_width']}" />
 
+    <xacro:property name="elev_vel" value="${act['elevator_vel_max']}" />
     <xacro:property name="elev_mass" value="${act['elevator_mass']}" />
     <xacro:property name="elev_min_z" value="${act['elevator_min_z']}" />
     <xacro:property name="elev_max_z" value="${act['elevator_max_z']}" />
-   
+
     <xacro:property name="motor_offset_y" value="${act['motor_offset_y']}" />
     <xacro:property name="motor_radius" value="${act['motor_radius']}" />
     <xacro:property name="motor_mass" value="${act['motor_mass']}" />
-   
-    <xacro:property name="suct_mass" value="${act['suction_mass']}" />
-    <xacro:property name="suct_offset_x" value="${act['suction_offset_x']}" />
-    <xacro:property name="suct_r" value="${act['suction_radius']}" />
 
-    <xacro:property name="suct_length" value="${suct_r}" />
-
+    <xacro:property name="carriage_mass" value="${act['holder_mass']}" />
     <xacro:property name="carriage_x" value="${act['holder_x']}" />
-    <xacro:property name="carriage_y" value="${suct_r * 6.0 + act['holder_offset_y']}" />
+    <xacro:property name="carriage_y" value="${act['holder_y']}" />
     <xacro:property name="carriage_z" value="${act['holder_z']}" />
+
+    <xacro:property name="suct_mass" value="${act['suction_mass']}" />
+    <xacro:property name="suct_r" value="${act['suction_radius']}" />
+    <xacro:property name="suct_length" value="${act['suction_length']}" />
+    <xacro:property name="suct_offset_y" value="${act['suction_offset_y']}" />
+    <xacro:property name="suct_offset_z" value="${act['suction_offset_z']}" />
+
+    <!-- Cotas derivadas en X -->
+    <xacro:property name="plate_start_x" value="${(tower_w / 2) + clearance}" />
+    <xacro:property name="plate_center_x" value="${plate_start_x + (carriage_x / 2)}" />
+    <xacro:property name="suct_center_x" value="${plate_start_x + carriage_x + (suct_length / 2)}" />
 
     <!-- ########################################################## -->
     <!-- #####################   LIBRERÍAS    ##################### -->
@@ -50,7 +58,7 @@
     <joint name="tower_joint" type="fixed">
         <parent link="base_link"/>
         <child link="tower_link"/>
-        <origin xyz="${act_offset_x} ${-(tower_w/2 + motor_radius)} ${act_offset_z}" rpy="0 0 0"/>
+        <origin xyz="${act_offset_x} ${act_offset_y - (tower_w + motor_offset_y)} ${act_offset_z}" rpy="0 0 0"/>
     </joint>
 
     <link name="tower_link">
@@ -63,12 +71,6 @@
                 <color rgba="0.5 0.5 0.5 1.0"/>
             </material>
         </visual>
-        <collision>
-            <origin xyz="0 0 ${tower_h/2}" rpy="0 0 0"/>
-            <geometry>
-                <box size="${tower_w} ${tower_w} ${tower_h}"/>
-            </geometry>
-        </collision>
         <xacro:inertial_box mass="0.2" x="${tower_w}" y="${tower_w}" z="${tower_h}">
             <origin xyz="0 0 ${tower_h/2}" rpy="0 0 0"/>
         </xacro:inertial_box>
@@ -81,21 +83,18 @@
     <joint name="elevator_joint" type="prismatic">
         <parent link="tower_link"/>
         <child link="motor_head_link"/>
-        <origin xyz="0 ${tower_w + motor_offset_y} ${carriage_z}" rpy="0 ${-pi/2} 0"/>
+        <origin xyz="0 ${tower_w + motor_offset_y} ${carriage_z / 2}" rpy="0 ${-pi/2} 0"/>
         <axis xyz="1 0 0"/>
-        <limit lower="${elev_min_z}" upper="${elev_max_z}" effort="500.0" velocity="0.5"/>
-        <!-- Añadir amortiguación y fricción explícitas para el solver de Gazebo -->
+        <limit lower="${elev_min_z}" upper="${elev_max_z}" effort="500.0" velocity="${elev_vel}"/>
         <dynamics damping="0.5" friction="0.0"/>
     </joint>
 
-    <!-- Forzar a Gazebo a mantener la física de la articulación -->
     <gazebo reference="elevator_joint">
         <implicitSpringDamper>true</implicitSpringDamper>
     </gazebo>
 
     <link name="motor_head_link">
         <visual>
-            <!-- Origen local en 0 0 0 para no duplicar la transformación del joint -->
             <origin xyz="0 0 0" rpy="0 0 0"/>
             <geometry>
                 <cylinder radius="${motor_radius}" length="${tower_w}"/>
@@ -104,16 +103,14 @@
                 <color rgba="0.1 0.1 0.1 1.0"/>
             </material>
         </visual>
-        <collision>
-            <origin xyz="0 0 0" rpy="0 0 0"/>
-            <geometry>
-                <cylinder radius="${motor_radius}" length="${tower_w}"/>
-            </geometry>
-        </collision>
         <xacro:inertial_cylinder mass="${motor_mass}" length="${tower_w}" radius="${motor_radius}">
             <origin xyz="0 0 0" rpy="0 0 0"/>
         </xacro:inertial_cylinder>
     </link>
+
+    <!-- ########################################################## -->
+    <!-- ############## PIEZA SOPORTE DE VENTOSAS ################# -->
+    <!-- ########################################################## -->
 
     <joint name="motor_head_joint" type="continuous">
         <parent link="motor_head_link"/>
@@ -124,8 +121,7 @@
 
     <link name="elevator_carriage_link">
         <visual>
-            <!-- Añadida luz de 1mm en X (+0.001) para despejar el plano de colisión de la torre -->
-            <origin xyz="${(tower_w/2) + (carriage_x/2) + 0.001} 0 0" rpy="0 0 0"/>
+            <origin xyz="${plate_center_x} 0 ${suct_offset_z / 2}" rpy="0 0 0"/>
             <geometry>
                 <box size="${carriage_x} ${carriage_y} ${carriage_z}"/>
             </geometry>
@@ -133,51 +129,54 @@
                 <color rgba="0.0 0.0 0.8 1.0"/>
             </material>
         </visual>
-      
         <collision>
-            <origin xyz="${(tower_w/2) + (carriage_x/2) + 0.001} 0 0" rpy="0 0 0"/>
+            <origin xyz="${plate_center_x} 0 ${suct_offset_z / 2}" rpy="0 0 0"/>
             <geometry>
                 <box size="${carriage_x} ${carriage_y} ${carriage_z}"/>
             </geometry>
         </collision>
-
-        <!-- Corregido origen inercial para coincidir con visual y collision -->
-        <xacro:inertial_box mass="${elev_mass}" x="${carriage_x}" y="${carriage_y}" z="${carriage_z}">
-            <origin xyz="${(tower_w/2) + (carriage_x/2) + 0.001} 0 0" rpy="0 0 0"/>
+        <xacro:inertial_box mass="${carriage_mass}" x="${carriage_x}" y="${carriage_y}" z="${carriage_z}">
+            <origin xyz="${plate_center_x} 0 ${suct_offset_z / 2}" rpy="0 0 0"/>
         </xacro:inertial_box>
     </link>
 
     <!-- ########################################################## -->
-    <!-- ################ CABEZAL DE VENTOSAS ##################### -->
+    <!-- ############### MACRO DE LAS 3 VENTOSAS ################## -->
     <!-- ########################################################## -->
-    
-    <!-- El joint desplaza y orienta la ventosa justo al frente del carro -->
-    <joint name="suction_head_joint" type="fixed">
-        <parent link="elevator_carriage_link"/>
-        <child link="suction_cup_link"/>
-        <origin xyz="${(tower_w/2) + carriage_x + (suct_length/2) + 0.001} 0 0" rpy="0 ${pi/2} 0"/>
-    </joint>
 
-    <link name="suction_cup_link">
-        <visual>
-            <!-- Origen local en 0 0 0 para no duplicar la transformación del joint -->
-            <origin xyz="0 0 0" rpy="0 0 0"/>
-            <geometry>
-                <cylinder radius="${suct_r}" length="${suct_length}"/>
-            </geometry>
-            <material name="black">
-                <color rgba="0.1 0.1 0.1 1.0"/>
-            </material>
-        </visual>
-        <collision>
-            <origin xyz="0 0 0" rpy="0 0 0"/>
-            <geometry>
-                <cylinder radius="${suct_r}" length="${suct_length}"/>
-            </geometry>
-        </collision>
-        <xacro:inertial_cylinder mass="${suct_mass}" length="${suct_length}" radius="${suct_r}">
-            <origin xyz="0 0 0" rpy="0 0 0"/>
-        </xacro:inertial_cylinder>
-    </link>
+    <xacro:macro name="ventosa" params="link_name joint_name offset_y offset_z">
+        <joint name="${joint_name}" type="fixed">
+            <parent link="elevator_carriage_link"/>
+            <child link="${link_name}"/>
+            <origin xyz="${suct_center_x} ${offset_y} ${offset_z}" rpy="0 ${pi/2} 0"/>
+        </joint>
+
+        <link name="${link_name}">
+            <visual>
+                <origin xyz="0 0 0" rpy="0 0 0"/>
+                <geometry>
+                    <cylinder radius="${suct_r}" length="${suct_length}"/>
+                </geometry>
+                <material name="black">
+                    <color rgba="0.1 0.1 0.1 1.0"/>
+                </material>
+            </visual>
+            <collision>
+                <origin xyz="0 0 0" rpy="0 0 0"/>
+                <geometry>
+                    <cylinder radius="${suct_r}" length="${suct_length}"/>
+                </geometry>
+            </collision>
+            <xacro:inertial_cylinder mass="${suct_mass}" length="${suct_length}" radius="${suct_r}">
+                <origin xyz="0 0 0" rpy="0 0 0"/>
+            </xacro:inertial_cylinder>
+        </link>
+    </xacro:macro>
+
+    <!-- Ventosa central alineada con el eje del servo -->
+    <xacro:ventosa link_name="suction_cup_link" joint_name="suction_head_joint" offset_y="0.0" offset_z="0.0"/>
+    <!-- Ventosas laterales formando el triángulo (±9 cm en Y, 2.5 cm en Z) -->
+    <xacro:ventosa link_name="suction_cup_left_link" joint_name="suction_left_joint" offset_y="${suct_offset_y}" offset_z="${suct_offset_z}"/>
+    <xacro:ventosa link_name="suction_cup_right_link" joint_name="suction_right_joint" offset_y="-${suct_offset_y}" offset_z="${suct_offset_z}"/>
 
 </robot>

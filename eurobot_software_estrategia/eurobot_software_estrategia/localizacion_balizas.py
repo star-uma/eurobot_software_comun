@@ -71,6 +71,7 @@ class LocalizacionBalizasNode(Node):
         )
 
         self._last_log_sec = 0
+        self._prev_marker_count = 0
         self.get_logger().info(
             f'Localización por balizas iniciada | Balizas propias: {self.map_beacons}'
         )
@@ -253,13 +254,16 @@ class LocalizacionBalizasNode(Node):
 
     def _publish_markers(self, candidatos, indices_nuestros, header):
         marker_array = MarkerArray()
-        delete_all = Marker()
-        delete_all.action = Marker.DELETEALL
-        marker_array.markers.append(delete_all)
 
-        for idx, (bx, by) in enumerate(candidatos):
+        nuestros = [c for i, c in enumerate(candidatos) if i in indices_nuestros]
+        otros = [c for i, c in enumerate(candidatos) if i not in indices_nuestros]
+
+        # 1. Nuestras balizas: IDs fijos 1..3 para que nunca salten aunque aparezca ruido
+        for idx, (bx, by) in enumerate(nuestros):
             m = Marker()
-            m.header = header
+            m.header.frame_id = header.frame_id
+            m.header.stamp.sec = 0
+            m.header.stamp.nanosec = 0
             m.ns = 'balizas'
             m.id = idx + 1
             m.type = Marker.SPHERE
@@ -271,21 +275,58 @@ class LocalizacionBalizasNode(Node):
             m.scale.x = 0.12
             m.scale.y = 0.12
             m.scale.z = 0.12
-
-            if idx in indices_nuestros:
-                # Amarillo brillante: balizas de nuestro equipo
-                m.color.r = 1.0
-                m.color.g = 0.9
-                m.color.b = 0.0
-                m.color.a = 0.95
-            else:
-                # Azul: balizas del equipo rival (descartadas)
-                m.color.r = 0.1
-                m.color.g = 0.4
-                m.color.b = 1.0
-                m.color.a = 0.70
-
+            m.color.r = 1.0
+            m.color.g = 0.9
+            m.color.b = 0.0
+            m.color.a = 0.95
             marker_array.markers.append(m)
+
+        prev_nuestros = getattr(self, '_prev_nuestros_count', 0)
+        for old_idx in range(len(nuestros), prev_nuestros):
+            m_del = Marker()
+            m_del.header.frame_id = header.frame_id
+            m_del.header.stamp.sec = 0
+            m_del.header.stamp.nanosec = 0
+            m_del.ns = 'balizas'
+            m_del.id = old_idx + 1
+            m_del.action = Marker.DELETE
+            marker_array.markers.append(m_del)
+        self._prev_nuestros_count = len(nuestros)
+
+        # 2. Balizas rivales / otros objetos: IDs separados a partir de 10
+        for idx, (bx, by) in enumerate(otros):
+            m = Marker()
+            m.header.frame_id = header.frame_id
+            m.header.stamp.sec = 0
+            m.header.stamp.nanosec = 0
+            m.ns = 'balizas'
+            m.id = 10 + idx
+            m.type = Marker.SPHERE
+            m.action = Marker.ADD
+            m.pose.position.x = bx
+            m.pose.position.y = by
+            m.pose.position.z = 0.0
+            m.pose.orientation.w = 1.0
+            m.scale.x = 0.12
+            m.scale.y = 0.12
+            m.scale.z = 0.12
+            m.color.r = 0.1
+            m.color.g = 0.4
+            m.color.b = 1.0
+            m.color.a = 0.70
+            marker_array.markers.append(m)
+
+        prev_otros = getattr(self, '_prev_otros_count', 0)
+        for old_idx in range(len(otros), prev_otros):
+            m_del = Marker()
+            m_del.header.frame_id = header.frame_id
+            m_del.header.stamp.sec = 0
+            m_del.header.stamp.nanosec = 0
+            m_del.ns = 'balizas'
+            m_del.id = 10 + old_idx
+            m_del.action = Marker.DELETE
+            marker_array.markers.append(m_del)
+        self._prev_otros_count = len(otros)
 
         self.markers_pub.publish(marker_array)
 

@@ -21,6 +21,10 @@
     <xacro:property name="chassis_x" value="${base['chassis_length']}" />
     <xacro:property name="chassis_y" value="${base['chassis_width']}" />
     <xacro:property name="chassis_z" value="${base['chassis_height']}" />
+    <xacro:property name="chassis_mass" value="${base['chassis_mass']}" />
+    <xacro:property name="cog_x" value="${base['cog_x']}" />
+    <xacro:property name="cog_y" value="${base['cog_y']}" />
+    <xacro:property name="cog_z" value="${base['cog_z']}" />
 
     <!-- ########################################################## -->
     <!-- #####################   LIBRERÍAS    ##################### -->
@@ -66,7 +70,7 @@
     <joint name="chassis_joint" type="fixed">
         <parent link="base_link"/>                                                                      <!-- parent es a quien nos unimos-->
         <child link="chassis"/>                                                                         <!-- child es quien se une al parent-->
-        <origin xyz="-0.05 0 0"/>
+        <origin xyz="-0.135 0 0"/>
     </joint>
 
     <!-- LINK: Las propiedades físicas de la pieza -->
@@ -112,8 +116,8 @@
         
         <!--        FORMA DE USAR LA MACRO DE INERCIA               -->
 
-        <xacro:inertial_box mass="5.0" x="${chassis_x}" y="${chassis_y}" z="${chassis_z}">
-            <origin xyz="${chassis_x / 2} 0 ${chassis_z / 2}" rpy="0 0 0"/>
+        <xacro:inertial_box mass="${chassis_mass}" x="${chassis_x}" y="${chassis_y}" z="${chassis_z}">
+            <origin xyz="${cog_x} ${cog_y} ${cog_z}" rpy="0 0 0"/>
         </xacro:inertial_box>
         
 
@@ -176,8 +180,8 @@
     <!-- ########################################################## -->
     <!-- ########################################################## -->
     
-    <xacro:rueda_motriz prefix="left" offset_y="0.2" rotacion_z="0"/>
-    <xacro:rueda_motriz prefix="right" offset_y="-0.2" rotacion_z="${pi}"/>
+    <xacro:rueda_motriz prefix="left" offset_y="${wheel_separation / 2}" rotacion_z="0"/>
+    <xacro:rueda_motriz prefix="right" offset_y="-${wheel_separation / 2}" rotacion_z="${pi}"/>
 
     <!-- ########################################################## -->
     <!-- #####################   RUEDA LOCA   ##################### -->
@@ -188,7 +192,7 @@
     <joint name="caster_wheel_joint" type="fixed">
         <parent link="chassis"/>                                                             <!-- parent es a quien nos unimos-->
         <child link="caster_wheel"/>                                                         <!-- child es quien se une al parent-->
-        <origin xyz="${chassis_x - wheel_radius} 0 0"/>
+        <origin xyz="${wheel_radius} 0 0"/>
     </joint>
 
     <!-- LINK: Las propiedades físicas de la pieza -->

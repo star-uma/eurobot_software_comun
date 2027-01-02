@@ -41,7 +41,7 @@ keyboard_teleop_node:
     # Posiciones predefinidas del servo (rad)
     key_servo_toggle: 'g'
     servo_angle_horizontal: 0.0     # 0 rad (0°) -> Horizontal para coger piezas
-    servo_angle_vertical: 1.5708    # pi/2 rad (90°) -> Vertical para dejar piezas
+    servo_angle_vertical: -1.5708    # pi/2 rad (90°) -> Vertical para dejar piezas
 
     # Control de la ventosa
     key_suction: 'v'

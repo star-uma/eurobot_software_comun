@@ -14,7 +14,7 @@ localizacion_balizas_node:
     match_max_dist: 0.40      # Radio máximo para asociar detección con baliza nuestra
 
     # Posición del LiDAR respecto a base_link (de parametros_robot.yaml)
-    lidar_offset_x: 0.10
+    lidar_offset_x: -0.035
     lidar_offset_y: 0.00
 
     # Incertidumbre (covarianza) enviada al filtro EKF

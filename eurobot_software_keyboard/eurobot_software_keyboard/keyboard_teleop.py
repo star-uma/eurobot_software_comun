@@ -74,7 +74,7 @@ class KeyboardTeleopNode(Node):
         # Posiciones fijas del servo (horizontal / vertical)
         self.declare_parameter('key_servo_toggle', 'g')
         self.declare_parameter('servo_angle_horizontal', 0.0)
-        self.declare_parameter('servo_angle_vertical', 1.5708)
+        self.declare_parameter('servo_angle_vertical', -1.5708)
 
         # Ventosa
         self.declare_parameter('key_suction', 'v')
